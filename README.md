@@ -1,41 +1,131 @@
 # MCP Dev Orchestrator
 
-Server MCP (Model Context Protocol) in TypeScript che orchestra 5 agenti IA per gestire un flusso completo di sviluppo software: dall'analisi dei requisiti al code review. Ogni agente usa un provider LLM indipendente (Anthropic, OpenAI, Ollama, o qualsiasi endpoint OpenAI-compatible).
+Server MCP (Model Context Protocol) in TypeScript che orchestra 5 agenti IA per gestire un flusso completo di sviluppo software: dall'analisi dei requisiti al code review. Usa il tuo abbonamento Claude — nessuna API key necessaria.
 
-## Architettura
+## Come funziona
 
 ```
 ┌─────────────────────────────────┐
-│   Claude Desktop / Claude Code  │
+│         Claude Code CLI         │
 └───────────────┬─────────────────┘
                 │ MCP (stdio)
                 v
 ┌─────────────────────────────────┐
 │      MCP Dev Orchestrator       │
 │                                 │
-│  ┌───────────┐  ┌────────────┐  │
-│  │  8 Tools  │  │  SQLite DB │  │
-│  └─────┬─────┘  └──────┬─────┘  │
-│        │    Context     │        │
-│        │    Manager     │        │
-│        └───────┬────────┘        │
-└────────────────┼─────────────────┘
-                 │
-    ┌────────────┼────────────┐
-    v            v            v
+│  ┌──────────┐  ┌─────────────┐  │
+│  │ 12 Tools │  │  SQLite DB  │  │
+│  └────┬─────┘  └──────┬──────┘  │
+│       │   Context      │        │
+│       │   Manager      │        │
+│       └───────┬────────┘        │
+└───────────────┼─────────────────┘
+                │  claude -p (subscription)
+    ┌───────────┼───────────┐
+    v           v           v
 ┌────────┐ ┌──────────┐ ┌─────────┐
-│Orchestr│ │ Architect│ │Reviewer │  ← Anthropic (Claude)
+│Orchestr│ │ Architect│ │Reviewer │
 └───┬────┘ └────┬─────┘ └─────────┘
-    │            │
-    │     ┌──────┴──────┐
-    v     v             v
-  ┌──────────┐   ┌──────────┐
-  │ Frontend │   │ Backend  │        ← OpenAI (GPT-4o)
-  │   Dev    │   │   Dev    │
-  └──────────┘   └──────────┘
+    │           │
+    │    ┌──────┴──────┐
+    v    v             v
+  ┌──────────┐  ┌──────────┐
+  │ Frontend │  │ Backend  │
+  │   Dev    │  │   Dev    │
+  └──────────┘  └──────────┘
 ```
 
-**Flusso**: Requisito → Orchestrator scompone in task → Architect progetta → Frontend/Backend implementano in parallelo → Reviewer verifica qualita e sicurezza.
+**Flusso**: Requisiti (da cartella) → Orchestrator scompone in task → Architect progetta → Frontend/Backend implementano in parallelo → Reviewer verifica qualita e sicurezza → Codice scritto nel progetto.
+
+Tutti gli agenti usano `claude -p` internamente, quindi funzionano con il tuo abbonamento Claude (Pro/Max). Nessuna API key, nessun costo extra.
+
+## Quick Start
+
+```bash
+# 1. Clona e installa
+git clone https://github.com/dgett130/mcp-dev-orchestrator.git
+cd mcp-dev-orchestrator
+npm install
+
+# 2. Compila
+npm run build
+
+# 3. Registra in Claude Code (una volta sola)
+claude mcp add dev-orchestrator -s user -- node /percorso/mcp-dev-orchestrator/build/index.js
+
+# 4. Verifica
+claude mcp list
+```
+
+Nessun file `.env` da configurare. Nessuna API key.
+
+## Utilizzo
+
+### 1. Prepara i requisiti
+
+Crea una cartella `requirements/` nella root del tuo progetto con file `.md`, `.txt` o `.rst`:
+
+```
+mio-progetto/
+├── requirements/
+│   ├── overview.md
+│   ├── features.md
+│   └── constraints.txt
+├── src/
+└── ...
+```
+
+### 2. Lancia la pipeline
+
+```bash
+cd mio-progetto
+claude
+> lancia la pipeline
+```
+
+`run_pipeline` legge automaticamente tutti i file da `requirements/`, scansiona il progetto, e orchestra tutti gli agenti. Zero parametri.
+
+## MCP Tools
+
+| Tool | Descrizione | Agente |
+|------|-------------|--------|
+| `run_pipeline` | Pipeline completa zero-config: scan → analyze → design → execute → review → export | Tutti |
+| `scan_project` | Scansiona un progetto per capire struttura, tech stack e convenzioni | - |
+| `analyze_issue` | Analizza un requisito e lo scompone in task di sviluppo | Orchestrator |
+| `design_architecture` | Genera il design architetturale per un issue scomposto | Architect |
+| `execute_task` | Esegue un singolo task usando l'agente assegnato | Frontend/Backend |
+| `execute_parallel` | Esegue piu task indipendenti in parallelo | Frontend/Backend |
+| `review_code` | Review dei task completati per qualita, sicurezza e correttezza | Reviewer |
+| `auto_fix` | Ri-esegue task falliti o respinti con il feedback del reviewer | Frontend/Backend |
+| `get_context` | Stato corrente e summary di un issue | - |
+| `list_issues` | Lista tutti gli issue tracciati con conteggio task per stato | - |
+| `apply_artifacts` | Scrive gli artifact generati su disco | - |
+| `export_project` | Esporta tutti gli artifact come struttura progetto su disco | - |
+
+### run_pipeline (il tool principale)
+
+Zero parametri. Quando lo chiami:
+
+1. **Scan** — rileva tech stack e struttura del progetto corrente
+2. **Analyze** — l'Orchestrator legge `requirements/` e scompone in task
+3. **Design** — l'Architect progetta l'architettura
+4. **Execute** — Frontend Dev e Backend Dev implementano in parallelo
+5. **Review** — il Reviewer verifica qualita e sicurezza
+6. **Export** — i file generati vengono scritti nel progetto
+
+Il titolo viene estratto dal primo heading `#` nei requisiti. L'issue ID e il tech stack sono auto-generati.
+
+## Agenti
+
+| Agente | Ruolo |
+|--------|-------|
+| Orchestrator | Analisi requisiti, scomposizione in task |
+| Architect | Design sistema, componenti, interfacce, decisioni tecniche |
+| Frontend Dev | Componenti UI, logica client, styling |
+| Backend Dev | API, servizi, modelli dati, database |
+| Reviewer | Code review, sicurezza, performance, aderenza architettura |
+
+Tutti gli agenti usano il tuo abbonamento Claude tramite `claude -p`. Il server MCP rimuove automaticamente eventuali API key dall'ambiente del subprocess per garantire l'uso dell'autenticazione OAuth.
 
 ## Stack
 
@@ -47,7 +137,7 @@ Server MCP (Model Context Protocol) in TypeScript che orchestra 5 agenti IA per 
 | Validazione | `zod` |
 | Persistenza | `better-sqlite3` |
 | Transport | stdio |
-| HTTP | `fetch` nativo (zero dipendenze extra) |
+| LLM | `claude -p` (abbonamento utente) |
 
 ## Struttura Progetto
 
@@ -57,86 +147,27 @@ mcp-dev-orchestrator/
 ├── tsconfig.json
 ├── .env.example
 ├── README.md
+├── SETUP-GUIDE.md
 ├── data/                        # SQLite DB (auto-creata a runtime)
 │   └── orchestrator.db
 ├── build/                       # Output compilato
 └── src/
     ├── index.ts                 # Entry point: McpServer + StdioServerTransport
     ├── types/
-    │   └── index.ts             # Tutti i tipi TypeScript
+    │   └── index.ts             # Tipi TypeScript
     ├── core/
     │   ├── db.ts                # Schema SQLite + CRUD helpers
-    │   └── context.ts           # ContextManager: stato condiviso in-memory + DB
+    │   ├── context.ts           # ContextManager: stato condiviso in-memory + DB
+    │   ├── scanner.ts           # Project scanner
+    │   └── digest.ts            # Project digest generator
     ├── agents/
     │   ├── prompts.ts           # System prompt per ogni ruolo agente
-    │   └── runner.ts            # Esecuzione agenti + parsing JSON
+    │   └── runner.ts            # Esecuzione agenti via claude CLI
     ├── providers/
-    │   ├── anthropic.ts         # Provider Anthropic (fetch nativo)
-    │   ├── openai.ts            # Provider OpenAI-compatible
-    │   └── registry.ts          # Factory e cache dei provider
+    │   └── claude-cli.ts        # Provider: spawna claude -p (subscription)
     └── tools/
-        └── dev-workflow.ts      # Registrazione 8 tool MCP
+        └── dev-workflow.ts      # Registrazione 12 tool MCP
 ```
-
-**10 file sorgente**, compilazione pulita, zero errori.
-
-## Quick Start
-
-```bash
-# 1. Installa dipendenze
-npm install
-
-# 2. Configura environment
-cp .env.example .env
-# Inserisci le API key nel file .env
-
-# 3. Compila
-npm run build
-
-# 4. Testa con MCP Inspector
-npm run inspector
-
-# 5. Connetti a Claude Desktop o Claude Code (vedi sotto)
-```
-
-## MCP Tools
-
-| Tool | Descrizione | Agente |
-|------|-------------|--------|
-| `analyze_issue` | Analizza un requisito software e lo scompone in task di sviluppo | Orchestrator |
-| `design_architecture` | Genera il design architetturale per un issue scomposto | Architect |
-| `execute_task` | Esegue un singolo task usando l'agente assegnato | Frontend/Backend |
-| `execute_parallel` | Esegue piu task indipendenti in parallelo | Frontend/Backend |
-| `review_code` | Review dei task completati per qualita, sicurezza e correttezza | Reviewer |
-| `get_context` | Stato corrente e summary di un issue | - |
-| `run_pipeline` | Pipeline completa: analyze → design → execute → review | Tutti |
-| `list_issues` | Lista tutti gli issue tracciati con conteggio task per stato | - |
-
-### Dettaglio Tool
-
-**`analyze_issue`** — Input: `issueId`, `title`, `description`, `requirements?`, `constraints?`, `techStack?`. L'Orchestrator scompone il requisito in task tipizzati (architecture, frontend, backend, review) con dipendenze.
-
-**`design_architecture`** — Input: `issueId`, `additionalGuidance?`. L'Architect produce: componenti, data flow, decisioni tecnologiche con rationale, interfacce/contratti.
-
-**`execute_task`** — Input: `issueId`, `taskId`. Verifica che le dipendenze siano soddisfatte, poi esegue il task con l'agente assegnato. Salva output e artifact.
-
-**`execute_parallel`** — Input: `issueId`, `taskIds?`. Se `taskIds` omesso, seleziona automaticamente tutti i task pending con dipendenze soddisfatte. Usa `Promise.allSettled`.
-
-**`review_code`** — Input: `issueId`, `taskIds?`. Il Reviewer analizza codice per bug, sicurezza, performance, aderenza all'architettura. Salva la review come artifact.
-
-**`run_pipeline`** — Input: `issueId`, `title`, `description`, `techStack?`. Esegue tutto in sequenza automatica con report consolidato.
-
-## Agent ↔ Provider
-
-| Agente | Provider | Modello | Temperature | Ruolo |
-|--------|----------|---------|-------------|-------|
-| Orchestrator | Anthropic | claude-sonnet-4-20250514 | 0.3 | Analisi requisiti, scomposizione task |
-| Architect | Anthropic | claude-sonnet-4-20250514 | 0.5 | Design sistema, interfacce, decisioni tech |
-| Frontend Dev | OpenAI | gpt-4o | 0.4 | Componenti UI, logica client |
-| Backend Dev | OpenAI | gpt-4o | 0.4 | API, servizi, modelli dati |
-| Reviewer | Anthropic | claude-sonnet-4-20250514 | 0.2 | Code review, sicurezza, QA |
-
-Tutti i provider sono sovrascrivibili per-call tramite `providerOverride`.
 
 ## Database
 
@@ -150,70 +181,6 @@ SQLite con 3 tabelle:
 
 La directory `data/` viene creata automaticamente al primo avvio.
 
-## Configurazione Claude Desktop
-
-Modifica `claude_desktop_config.json`:
-
-- **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
-
-```json
-{
-  "mcpServers": {
-    "dev-orchestrator": {
-      "command": "node",
-      "args": ["C:/path/to/mcp-dev-orchestrator/build/index.js"],
-      "env": {
-        "ANTHROPIC_API_KEY": "sk-ant-...",
-        "OPENAI_API_KEY": "sk-..."
-      }
-    }
-  }
-}
-```
-
-## Configurazione Claude Code
-
-In `.claude/settings.json` (progetto o globale `~/.claude/settings.json`):
-
-```json
-{
-  "mcpServers": {
-    "dev-orchestrator": {
-      "command": "node",
-      "args": ["C:/path/to/mcp-dev-orchestrator/build/index.js"],
-      "env": {
-        "ANTHROPIC_API_KEY": "sk-ant-...",
-        "OPENAI_API_KEY": "sk-..."
-      }
-    }
-  }
-}
-```
-
-Verifica:
-```bash
-claude mcp list
-claude mcp call dev-orchestrator list_issues '{}'
-```
-
-## Ollama (locale)
-
-Per usare modelli locali, configura in `.env`:
-
-```env
-OLLAMA_BASE_URL=http://localhost:11434/v1
-```
-
-Override per-call:
-```json
-{
-  "name": "ollama",
-  "model": "llama3.2",
-  "baseUrl": "http://localhost:11434/v1"
-}
-```
-
 ## Script
 
 | Script | Comando | Descrizione |
@@ -222,17 +189,6 @@ Override per-call:
 | Watch | `npm run dev` | Rebuild incrementale |
 | Start | `npm run start` | Avvia il server |
 | Inspector | `npm run inspector` | Testing interattivo MCP |
-
-## Next Steps
-
-- **Streaming**: risposte progressive per pipeline lunghe
-- **Nuovi agenti**: DevOps (Docker, K8s, CI/CD), Test, Documentation, Security
-- **Web UI**: dashboard locale con grafo dipendenze e stato pipeline
-- **Multi-model eval**: stesso task su 2 provider, Reviewer sceglie il migliore
-- **Human-in-the-loop**: checkpoint opzionali tra le fasi del pipeline
-- **Export artifact**: scrittura automatica dei file generati su disco
-- **Token tracking**: monitoraggio costi per agente/chiamata
-- **MCP Resources/Prompts**: template pre-costruiti per workflow comuni
 
 ## License
 

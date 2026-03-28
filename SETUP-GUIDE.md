@@ -1,6 +1,6 @@
 # MCP Dev Orchestrator - Guida Setup da Zero
 
-Questa guida spiega come installare e configurare la pipeline MCP Dev Orchestrator su un PC nuovo, partendo da zero.
+Questa guida spiega come installare e configurare la pipeline MCP Dev Orchestrator su un PC nuovo, partendo da zero. Non servono API key — usa il tuo abbonamento Claude.
 
 ---
 
@@ -12,6 +12,8 @@ Questa guida spiega come installare e configurare la pipeline MCP Dev Orchestrat
 | npm | 9+ | (incluso con Node.js) |
 | Git | qualsiasi | https://git-scm.com |
 | Claude Code | ultima | https://claude.ai/download |
+
+Devi avere un abbonamento Claude attivo (Pro o Max) e aver fatto login in Claude Code.
 
 Verifica dopo l'installazione:
 
@@ -26,44 +28,19 @@ claude --version  # deve rispondere
 ## 2. Clona e builda il server MCP
 
 ```bash
-# Clona il repository (sostituisci con il tuo URL)
-git clone <URL-DEL-REPO> mcp-dev-orchestrator
+git clone https://github.com/dgett130/mcp-dev-orchestrator.git
 cd mcp-dev-orchestrator
-
-# Installa le dipendenze
 npm install
-
-# Crea il file .env con le API key
-cp .env.example .env
-```
-
-Apri `.env` e inserisci le tue chiavi API:
-
-```env
-ANTHROPIC_API_KEY=sk-ant-XXXXXXXXXXXXXXXXXXXXXXXX
-OPENAI_API_KEY=sk-XXXXXXXXXXXXXXXXXXXXXXXX
-MCP_DB_PATH=./data/orchestrator.db
-```
-
-> **Nota**: servono entrambe le chiavi. L'Orchestrator, Architect e Reviewer usano Anthropic (Claude). Frontend Dev e Backend Dev usano OpenAI (GPT-4o).
-
-Compila il progetto:
-
-```bash
 npm run build
 ```
 
-Se la compilazione termina senza errori, il server e pronto. L'output compilato si trova in `build/`.
+Se la compilazione termina senza errori, il server e pronto. Nessun file `.env` da configurare.
 
 ---
 
 ## 3. Registra il server MCP in Claude Code
 
-Devi dire a Claude Code dove trovare il server. Hai due opzioni:
-
-### Opzione A: Configurazione globale (consigliata)
-
-Registra il server una volta per tutti i progetti. Apri un terminale e lancia:
+Registra il server una volta per tutti i progetti:
 
 ```bash
 claude mcp add dev-orchestrator -s user -- node /PERCORSO/COMPLETO/mcp-dev-orchestrator/build/index.js
@@ -72,40 +49,19 @@ claude mcp add dev-orchestrator -s user -- node /PERCORSO/COMPLETO/mcp-dev-orche
 > Sostituisci `/PERCORSO/COMPLETO/` con il path reale dove hai clonato il repo.
 > Il flag `-s user` lo rende disponibile per tutti i progetti.
 
-### Opzione B: Configurazione manuale (file JSON)
-
-Modifica `~/.claude/settings.json` (globale) oppure `<progetto>/.claude/settings.json` (per progetto):
-
-```json
-{
-  "mcpServers": {
-    "dev-orchestrator": {
-      "command": "node",
-      "args": ["/PERCORSO/COMPLETO/mcp-dev-orchestrator/build/index.js"],
-      "env": {
-        "ANTHROPIC_API_KEY": "sk-ant-...",
-        "OPENAI_API_KEY": "sk-..."
-      }
-    }
-  }
-}
-```
-
-> **Nota sulle env**: se hai gia le chiavi nel file `.env` dentro `mcp-dev-orchestrator/`, il server le carica da li. Il blocco `"env"` nel JSON e necessario solo se **non** usi il `.env`.
-
 ### Verifica
 
 ```bash
 claude mcp list
 ```
 
-Devi vedere `dev-orchestrator` nella lista.
+Devi vedere `dev-orchestrator` nella lista con stato `Connected`.
 
 ---
 
 ## 4. Prepara il tuo progetto
 
-La pipeline legge i requisiti da una cartella `requirements/` dentro il tuo progetto. Struttura:
+La pipeline legge i requisiti da una cartella `requirements/` nella root del tuo progetto:
 
 ```
 mio-progetto/
@@ -153,13 +109,8 @@ Applicazione web per gestire ordini, menu e prenotazioni di un ristorante.
 ## 5. Lancia la pipeline
 
 ```bash
-# Apri il terminale nella cartella del tuo progetto
 cd /percorso/mio-progetto
-
-# Avvia Claude Code
 claude
-
-# Scrivi in linguaggio naturale:
 > lancia la pipeline
 ```
 
@@ -198,16 +149,16 @@ Crea la cartella `requirements/` nella root del progetto e inserisci almeno un f
 ### "no requirement files found"
 La cartella `requirements/` esiste ma e vuota o non contiene file con estensione `.md`, `.txt` o `.rst`.
 
+### "Credit balance is too low"
+Il subprocess `claude -p` sta usando una API key invece del tuo abbonamento. Verifica di non avere `ANTHROPIC_API_KEY` nell'ambiente. Il server rimuove automaticamente questa variabile, ma se persiste:
+```bash
+unset ANTHROPIC_API_KEY
+```
+
 ### Il server MCP non compare in `claude mcp list`
-- Verifica il path nel JSON di configurazione
+- Verifica il path nel comando di registrazione
 - Assicurati di aver fatto `npm run build`
 - Controlla che Node.js sia nel PATH di sistema
-
-### Errori di API key
-- Verifica che il `.env` contenga chiavi valide
-- Oppure che il blocco `"env"` nella configurazione MCP sia corretto
-- Le chiavi Anthropic iniziano con `sk-ant-`
-- Le chiavi OpenAI iniziano con `sk-`
 
 ### Errori di compilazione
 ```bash
@@ -223,9 +174,9 @@ npm run build
 
 ```bash
 # Una tantum: setup server
-git clone <repo> mcp-dev-orchestrator && cd mcp-dev-orchestrator
-npm install && cp .env.example .env   # inserisci le API key
-npm run build
+git clone https://github.com/dgett130/mcp-dev-orchestrator.git
+cd mcp-dev-orchestrator
+npm install && npm run build
 claude mcp add dev-orchestrator -s user -- node $(pwd)/build/index.js
 
 # Per ogni progetto: prepara e lancia
