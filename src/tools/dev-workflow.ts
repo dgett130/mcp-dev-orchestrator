@@ -1336,15 +1336,25 @@ export function registerTools(server: McpServer, ctx: ContextManager): void {
           const completedTasks: string[] = [];
           const failedTasks: string[] = [];
 
+          const failureDetails: { task: string; error: string }[] = [];
+
           for (let i = 0; i < devTasks.length; i++) {
             const task = devTasks[i];
             const result = results[i];
             if (result.status === "fulfilled") {
               completedTasks.push(task.title);
             } else {
+              const reason = result.reason instanceof Error
+                ? result.reason.message
+                : String(result.reason);
               failedTasks.push(task.title);
+              failureDetails.push({ task: task.title, error: reason });
+              console.error(`[run_pipeline] Task "${task.title}" failed: ${reason}`);
               try {
-                ctx.updateTask(issueId, task.id, { status: "failed" });
+                ctx.updateTask(issueId, task.id, {
+                  status: "failed",
+                  output: reason,
+                });
               } catch {
                 // Ignore.
               }
@@ -1357,6 +1367,7 @@ export function registerTools(server: McpServer, ctx: ContextManager): void {
             output: {
               completed: completedTasks,
               failed: failedTasks,
+              failureDetails,
             },
           });
         } catch (err) {

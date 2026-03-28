@@ -1,22 +1,6 @@
 // Type definitions for MCP Dev Orchestrator
 
 export type AgentRole = "orchestrator" | "architect" | "frontend" | "backend" | "reviewer";
-export type ProviderName = "anthropic" | "openai" | "ollama" | "custom";
-
-export interface ProviderConfig {
-  name: ProviderName;
-  model: string;
-  apiKey?: string;
-  baseUrl?: string;
-  temperature?: number;
-  maxTokens?: number;
-}
-
-export interface AgentConfig {
-  role: AgentRole;
-  provider: ProviderConfig;
-  systemPrompt: string;
-}
 
 export type TaskStatus = "pending" | "in_progress" | "completed" | "failed" | "review";
 export type TaskType = "architecture" | "frontend" | "backend" | "review" | "integration";
@@ -160,7 +144,3 @@ export interface DigestUpdate {
   architectureNotes?: string;
 }
 
-export interface LLMProvider {
-  name: ProviderName;
-  complete(messages: ChatMessage[], config: ProviderConfig): Promise<string>;
-}
