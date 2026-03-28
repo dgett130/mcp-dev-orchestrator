@@ -1,0 +1,17 @@
+node_modules/
+build/
+data/
+.env
+.idea/
+*.db
+*.db-shm
+*.db-wal
+
+# AI tools
+.claude/
+CLAUDE.md
+GEMINI.md
+.gemini/
+.cursor/
+.copilot/
+.aider*
