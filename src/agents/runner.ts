@@ -152,8 +152,9 @@ export async function runAgent(
  * This function handles both variants and returns the raw JSON content.
  */
 function stripCodeFences(raw: string): string {
-  // Match ```json\n...\n``` or ```\n...\n``` (with optional trailing newline)
-  const fenceRegex = /^```(?:json)?\s*\n([\s\S]*?)\n\s*```\s*$/;
+  // Match ```json ... ``` or ``` ... ``` anywhere in the string.
+  // Handles \r\n, optional whitespace, and text before/after the fence block.
+  const fenceRegex = /```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?\s*```/;
   const match = raw.trim().match(fenceRegex);
   if (match) {
     return match[1].trim();

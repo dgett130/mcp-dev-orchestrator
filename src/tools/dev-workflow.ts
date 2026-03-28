@@ -20,7 +20,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { writeFileSync, mkdirSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ContextManager } from "../core/context.js";
 import { runAgentJSON } from "../agents/runner.js";
@@ -1066,34 +1066,65 @@ export function registerTools(server: McpServer, ctx: ContextManager): void {
 
   server.tool(
     "run_pipeline",
-    "Run the full development pipeline: analyze → design → execute all → review",
-    {
-      issueId: z.string().describe("Unique identifier for this pipeline run"),
-      title: z.string().describe("Short title of the feature or issue"),
-      description: z.string().describe("Full description of what needs to be built"),
-      techStack: z
-        .array(z.string())
-        .optional()
-        .describe("Technologies the implementation must use"),
-      projectRoot: z
-        .string()
-        .optional()
-        .describe(
-          "Optional absolute path to the existing project directory. " +
-            "When provided, the project is scanned before the pipeline starts and all " +
-            "agents will generate code that integrates with the existing codebase. " +
-            "apply_artifacts will write files relative to this directory if no outputDir is given."
-        ),
-      outputDir: z
-        .string()
-        .optional()
-        .describe(
-          "Optional directory path. When provided, all code artifacts are written " +
-            "to disk under this directory after the review stage completes. " +
-            "If omitted and projectRoot is set, files are written directly into the project."
-        ),
-    },
-    async ({ issueId, title, description, techStack, projectRoot, outputDir }) => {
+    "Run the full development pipeline: analyze → design → execute all → review. " +
+      "Requirements are read automatically from <projectRoot>/requirements/ folder.",
+    {},
+    async () => {
+      // Always use the current working directory as project root.
+      const projectRoot = process.cwd();
+      const outputDir: string | undefined = undefined;
+
+      // ------------------------------------------------------------------
+      // Read requirements from <projectRoot>/requirements/
+      // ------------------------------------------------------------------
+      const requirementsDir = join(projectRoot, "requirements");
+      if (!existsSync(requirementsDir)) {
+        return {
+          content: [{
+            type: "text" as const,
+            text: `Error: requirements folder not found at ${requirementsDir}\n` +
+              `Create a "requirements" folder in your project root and add .md or .txt files with your requirements.`,
+          }],
+          isError: true,
+        };
+      }
+
+      const reqFiles = readdirSync(requirementsDir)
+        .filter(f => /\.(md|txt|rst)$/i.test(f))
+        .sort();
+
+      if (reqFiles.length === 0) {
+        return {
+          content: [{
+            type: "text" as const,
+            text: `Error: no requirement files (.md, .txt, .rst) found in ${requirementsDir}`,
+          }],
+          isError: true,
+        };
+      }
+
+      const requirementParts: string[] = [];
+      for (const file of reqFiles) {
+        const content = readFileSync(join(requirementsDir, file), "utf-8").trim();
+        if (content) {
+          requirementParts.push(`--- ${file} ---\n${content}`);
+        }
+      }
+      const description = requirementParts.join("\n\n");
+
+      // Extract title from first markdown heading, or fallback to folder name
+      const headingMatch = description.match(/^#\s+(.+)$/m);
+      const projectDirName = resolve(projectRoot).split(/[\\/]/).pop() ?? "project";
+      const title = headingMatch ? headingMatch[1].trim() : projectDirName;
+
+      // Auto-generate issueId
+      const issueId = `PIPE-${Date.now()}`;
+
+      // techStack will be detected from project scan
+      let techStack: string[] | undefined;
+
+      console.error(`[run_pipeline] Requirements loaded: ${reqFiles.length} file(s) from ${requirementsDir}`);
+      console.error(`[run_pipeline] Title: "${title}" | Issue ID: ${issueId}`);
       const report: {
         issueId: string;
         stages: {
@@ -1109,50 +1140,50 @@ export function registerTools(server: McpServer, ctx: ContextManager): void {
 
       try {
         // ------------------------------------------------------------------
-        // Stage 0 (optional): Scan project directory
+        // Stage 0: Scan project directory
         // ------------------------------------------------------------------
-        if (projectRoot) {
-          console.error(`[run_pipeline] Stage 0: scan_project (${projectRoot})`);
-          try {
-            ctx.getOrCreate(issueId);
+        console.error(`[run_pipeline] Stage 0: scan_project (${projectRoot})`);
+        try {
+          ctx.getOrCreate(issueId);
 
-            // Reuse an existing digest if available; otherwise scan + generate.
-            const pipelineExistingDigest = loadDigest(projectRoot);
-            if (pipelineExistingDigest) {
-              console.error(`[run_pipeline] Using existing digest from ${projectRoot}`);
-              ctx.setProjectDigest(issueId, pipelineExistingDigest);
-              report.stages.push({
-                stage: "scan_project",
-                status: "completed",
-                output: { digestReused: true },
-              });
-            } else {
-              const scanned = await scanProject(projectRoot);
-              ctx.setProjectContext(issueId, scanned);
-              const pipelineDigest = generateDigest(scanned);
-              saveDigest(projectRoot, pipelineDigest);
-              ctx.setProjectDigest(issueId, pipelineDigest);
-              report.stages.push({
-                stage: "scan_project",
-                status: "completed",
-                output: {
-                  name: scanned.name,
-                  techStack: scanned.techStack,
-                  framework: scanned.framework,
-                  keyFilesCount: scanned.keyFiles.length,
-                  summary: scanned.summary,
-                },
-              });
-              console.error(
-                `[run_pipeline] Project scan complete: ${scanned.techStack.join(", ")}`
-              );
-            }
-          } catch (err) {
-            const message = err instanceof Error ? err.message : String(err);
-            report.stages.push({ stage: "scan_project", status: "failed", error: message });
-            console.error(`[run_pipeline] Stage 0 (scan) failed: ${message}`);
-            // Non-fatal — continue the pipeline without project context.
+          // Reuse an existing digest if available; otherwise scan + generate.
+          const pipelineExistingDigest = loadDigest(projectRoot);
+          if (pipelineExistingDigest) {
+            console.error(`[run_pipeline] Using existing digest from ${projectRoot}`);
+            ctx.setProjectDigest(issueId, pipelineExistingDigest);
+            report.stages.push({
+              stage: "scan_project",
+              status: "completed",
+              output: { digestReused: true },
+            });
+          } else {
+            const scanned = await scanProject(projectRoot);
+            ctx.setProjectContext(issueId, scanned);
+            const pipelineDigest = generateDigest(scanned);
+            saveDigest(projectRoot, pipelineDigest);
+            ctx.setProjectDigest(issueId, pipelineDigest);
+            // Extract techStack from scan results
+            techStack = scanned.techStack;
+            report.stages.push({
+              stage: "scan_project",
+              status: "completed",
+              output: {
+                name: scanned.name,
+                techStack: scanned.techStack,
+                framework: scanned.framework,
+                keyFilesCount: scanned.keyFiles.length,
+                summary: scanned.summary,
+              },
+            });
+            console.error(
+              `[run_pipeline] Project scan complete: ${scanned.techStack.join(", ")}`
+            );
           }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          report.stages.push({ stage: "scan_project", status: "failed", error: message });
+          console.error(`[run_pipeline] Stage 0 (scan) failed: ${message}`);
+          // Non-fatal — continue the pipeline without project context.
         }
 
         // ------------------------------------------------------------------
